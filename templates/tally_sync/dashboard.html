@@ -1,0 +1,617 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tally Sync Hub - Enterprise Data Dashboard</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Dashboard CSS -->
+    <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+</head>
+
+<body>
+    {% csrf_token %}
+    <div class="app-container">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar">
+            <div class="brand">
+                <div class="brand-icon">
+                    <i class="fa-solid fa-chart-pie"></i>
+                </div>
+                <div class="brand-text">
+                    <h1>Tally Sync Hub</h1>
+                </div>
+            </div>
+
+            <nav class="nav-menu">
+                <a class="nav-item active" data-tab="overview" id="navOverview">
+                    <i class="fa-solid fa-table-cells-large"></i> Dashboard
+                </a>
+                <a class="nav-item" data-tab="customers" id="navCustomers">
+                    <i class="fa-solid fa-users"></i> Customers
+                </a>
+                <a class="nav-item" data-tab="products" id="navProducts">
+                    <i class="fa-solid fa-boxes-stacked"></i> Products
+                </a>
+                <a class="nav-item" data-tab="orders" id="navOrders">
+                    <i class="fa-solid fa-receipt"></i> Sales Orders
+                </a>
+                <a class="nav-item" data-tab="sync-logs" id="navSyncLogs">
+                    <i class="fa-solid fa-clock-rotate-left"></i> Sync Logs
+                </a>
+            </nav>
+        </aside>
+
+        <!-- Main Viewport -->
+        <main class="main-viewport">
+            <!-- Top Header -->
+            <header class="top-header">
+                <div class="page-title">
+                    <h2 id="pageTitleText">Dashboard Overview</h2>
+                </div>
+                <div class="header-actions">
+                    <button class="btn-primary" id="triggerSyncBtn">
+                        <i class="fa-solid fa-rotate"></i>
+                        <span class="btn-text">Trigger Tally Sync</span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Main Content Scroll Area -->
+            <div class="content-body">
+
+                <!-- Summary KPI Cards -->
+                <div class="kpi-grid">
+                    <div class="kpi-card" style="--card-color: #6366f1;">
+                        <div class="kpi-icon">
+                            <i class="fa-solid fa-users"></i>
+                        </div>
+                        <div class="kpi-info">
+                            <h3>Total Customers</h3>
+                            <div class="kpi-value" id="kpiCustomerCount">{{ total_customers|default:0 }}</div>
+                            <div class="kpi-sub">Synced from Tally Ledgers</div>
+                        </div>
+                    </div>
+
+                    <div class="kpi-card" style="--card-color: #06b6d4;">
+                        <div class="kpi-icon">
+                            <i class="fa-solid fa-boxes-stacked"></i>
+                        </div>
+                        <div class="kpi-info">
+                            <h3>Total Products</h3>
+                            <div class="kpi-value" id="kpiProductCount">{{ total_products|default:0 }}</div>
+                            <div class="kpi-sub">Inventory Stock Items</div>
+                        </div>
+                    </div>
+
+                    <div class="kpi-card" style="--card-color: #10b981;">
+                        <div class="kpi-icon">
+                            <i class="fa-solid fa-receipt"></i>
+                        </div>
+                        <div class="kpi-info">
+                            <h3>Total Sales Orders</h3>
+                            <div class="kpi-value" id="kpiOrderCount">{{ total_orders|default:0 }}</div>
+                            <div class="kpi-sub" id="kpiOrderRevenue">₹{{ total_revenue|default:"0.00" }} Total</div>
+                        </div>
+                    </div>
+
+                    <div class="kpi-card" style="--card-color: #f59e0b;">
+                        <div class="kpi-icon">
+                            <i class="fa-solid fa-arrows-rotate"></i>
+                        </div>
+                        <div class="kpi-info">
+                            <h3>Last Sync Status</h3>
+                            <div>
+                                <span
+                                    class="badge badge-{% if last_sync %}{{ last_sync.status|lower }}{% else %}success{% endif %}"
+                                    id="kpiSyncStatusBadge">
+                                    {% if last_sync %}{{ last_sync.status }}{% else %}READY{% endif %}
+                                </span>
+                            </div>
+                            <div class="kpi-sub" id="kpiLastSyncTime">
+                                {% if last_sync %}Last: {{ last_sync.created_at|date:"Y-m-d H:i" }}{% else %}No sync run
+                                yet{% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TAB 1: OVERVIEW -->
+                <div class="tab-pane active" id="tab-overview">
+                    <div class="glass-panel">
+                        <div class="panel-header">
+                            <div class="panel-title">
+                                <i class="fa-solid fa-bolt" style="color: var(--accent-amber);"></i>
+                                Quick Actions & Sync Control
+                            </div>
+                        </div>
+                        <p style="color: var(--text-muted); font-size: 14px; line-height: 1.6; margin-bottom: 16px;">
+                            Clicking <strong>Trigger Tally Sync</strong> will connect directly to your local or remote
+                            Tally ERP/Prime server (port 9000 / HTTP XML API), fetch altered LEDGER, STOCKITEM, and
+                            VOUCHER records, and automatically synchronize them to your PostgreSQL database in
+                            real-time.
+                        </p>
+                    </div>
+
+                    <div class="glass-panel">
+                        <div class="panel-header">
+                            <div class="panel-title">
+                                <i class="fa-solid fa-clock-rotate-left" style="color: var(--primary);"></i>
+                                Recent Synchronization Operations
+                            </div>
+                        </div>
+                        <div id="recentActivityFeed">
+                            <div class="empty-state">
+                                <div class="spinner"></div> Loading activity...
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TAB 2: CUSTOMERS -->
+                <div class="tab-pane" id="tab-customers">
+                    <div class="glass-panel">
+                        <div class="panel-header">
+                            <div class="panel-title">
+                                <i class="fa-solid fa-users" style="color: var(--primary);"></i>
+                                Customers Directory (Tally Ledgers)
+                            </div>
+                            <div class="search-filter-box">
+                                <div class="search-input-wrap">
+                                    <i class="fa-solid fa-magnifying-glass"></i>
+                                    <input type="text" class="search-input" id="custSearchInput"
+                                        placeholder="Search customer by name...">
+                                </div>
+                                <button class="btn-accent" onclick="openCreateCustomerModal()">
+                                    <i class="fa-solid fa-plus"></i> Add Customer
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="custom-table">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Customer Name</th>
+                                        <th>Parent Group</th>
+                                        <th>Opening Balance</th>
+                                        <th>Tally GUID</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="customersTableBody">
+                                    <tr>
+                                        <td colspan="6" class="empty-state">
+                                            <div class="spinner"></div> Loading customers...
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="pagination-wrap">
+                            <div class="page-info" id="custPageInfo">Page 1 of 1</div>
+                            <div class="page-controls">
+                                <button class="page-btn" id="custPrevBtn"><i class="fa-solid fa-chevron-left"></i>
+                                    Previous</button>
+                                <button class="page-btn" id="custNextBtn">Next <i
+                                        class="fa-solid fa-chevron-right"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TAB 3: PRODUCTS -->
+                <div class="tab-pane" id="tab-products">
+                    <div class="glass-panel">
+                        <div class="panel-header">
+                            <div class="panel-title">
+                                <i class="fa-solid fa-boxes-stacked" style="color: var(--accent-cyan);"></i>
+                                Products Inventory (Tally Stock Items)
+                            </div>
+                            <div class="search-filter-box">
+                                <div class="search-input-wrap">
+                                    <i class="fa-solid fa-magnifying-glass"></i>
+                                    <input type="text" class="search-input" id="prodSearchInput"
+                                        placeholder="Search product by name...">
+                                </div>
+                                <button class="btn-accent" onclick="openCreateProductModal()">
+                                    <i class="fa-solid fa-plus"></i> Add Product
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="custom-table">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Product Name</th>
+                                        <th>Base Unit</th>
+                                        <th>Standard Rate</th>
+                                        <th>Opening Balance</th>
+                                        <th>Tally GUID</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="productsTableBody">
+                                    <tr>
+                                        <td colspan="7" class="empty-state">
+                                            <div class="spinner"></div> Loading products...
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="pagination-wrap">
+                            <div class="page-info" id="prodPageInfo">Page 1 of 1</div>
+                            <div class="page-controls">
+                                <button class="page-btn" id="prodPrevBtn"><i class="fa-solid fa-chevron-left"></i>
+                                    Previous</button>
+                                <button class="page-btn" id="prodNextBtn">Next <i
+                                        class="fa-solid fa-chevron-right"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TAB 4: SALES ORDERS -->
+                <div class="tab-pane" id="tab-orders">
+                    <div class="glass-panel">
+                        <div class="panel-header">
+                            <div class="panel-title">
+                                <i class="fa-solid fa-receipt" style="color: var(--accent-emerald);"></i>
+                                Sales Orders (Tally Vouchers)
+                            </div>
+                            <div class="search-filter-box">
+                                <div class="search-input-wrap">
+                                    <i class="fa-solid fa-magnifying-glass"></i>
+                                    <input type="text" class="search-input" id="orderSearchInput"
+                                        placeholder="Search voucher # or customer...">
+                                </div>
+                                <button class="btn-accent" onclick="openCreateSalesOrderModal()">
+                                    <i class="fa-solid fa-plus"></i> Create Sales Order
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="custom-table">
+                                <thead>
+                                    <tr>
+                                        <th>Voucher #</th>
+                                        <th>Voucher Date</th>
+                                        <th>Customer</th>
+                                        <th>Total Amount</th>
+                                        <th>Narration</th>
+                                        <th>Items</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ordersTableBody">
+                                    <tr>
+                                        <td colspan="7" class="empty-state">
+                                            <div class="spinner"></div> Loading sales orders...
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="pagination-wrap">
+                            <div class="page-info" id="orderPageInfo">Page 1 of 1</div>
+                            <div class="page-controls">
+                                <button class="page-btn" id="orderPrevBtn"><i class="fa-solid fa-chevron-left"></i>
+                                    Previous</button>
+                                <button class="page-btn" id="orderNextBtn">Next <i
+                                        class="fa-solid fa-chevron-right"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TAB 5: SYNC LOGS -->
+                <div class="tab-pane" id="tab-sync-logs">
+                    <div class="glass-panel">
+                        <div class="panel-header">
+                            <div class="panel-title">
+                                <i class="fa-solid fa-clock-rotate-left" style="color: var(--accent-amber);"></i>
+                                Synchronization History Logs
+                            </div>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="custom-table">
+                                <thead>
+                                    <tr>
+                                        <th>Log ID</th>
+                                        <th>Sync Type</th>
+                                        <th>Status</th>
+                                        <th>Customers</th>
+                                        <th>Products</th>
+                                        <th>Orders</th>
+                                        <th>Date & Time</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="syncLogsTableBody">
+                                    <tr>
+                                        <td colspan="8" class="empty-state">
+                                            <div class="spinner"></div> Loading sync logs...
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="pagination-wrap">
+                            <div class="page-info" id="logPageInfo">Page 1 of 1</div>
+                            <div class="page-controls">
+                                <button class="page-btn" id="logPrevBtn"><i class="fa-solid fa-chevron-left"></i>
+                                    Previous</button>
+                                <button class="page-btn" id="logNextBtn">Next <i
+                                        class="fa-solid fa-chevron-right"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- CUSTOMER MODAL (Create & Edit) -->
+    <div class="modal-overlay" id="customerModal">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3 id="customerModalTitle">Add New Customer</h3>
+                <button class="modal-close" onclick="closeModal('customerModal')"><i
+                        class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form id="customerForm" onsubmit="handleSaveCustomer(event)">
+                <div class="modal-body">
+                    <input type="hidden" id="customerFormId">
+                    <div class="form-group">
+                        <label>Customer / Ledger Name *</label>
+                        <input type="text" class="form-control" id="customerFormName"
+                            placeholder="e.g. Acme Corporation" required>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Parent Group</label>
+                            <input type="text" class="form-control" id="customerFormGroup" value="Sundry Debtors">
+                        </div>
+                        <div class="form-group">
+                            <label>Opening Balance (₹)</label>
+                            <input type="number" step="0.01" class="form-control" id="customerFormBalance" value="0.00">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-secondary" onclick="closeModal('customerModal')">Cancel</button>
+                    <button type="submit" class="btn-primary"><i class="fa-solid fa-floppy-disk"></i> Save
+                        Customer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- CUSTOMER DETAIL MODAL -->
+    <div class="modal-overlay" id="customerDetailModal">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3>Customer Details</h3>
+                <button class="modal-close" onclick="closeModal('customerDetailModal')"><i
+                        class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body" id="customerDetailBody">
+                <div class="empty-state">
+                    <div class="spinner"></div> Loading customer info...
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary" onclick="closeModal('customerDetailModal')">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PRODUCT MODAL (Create & Edit) -->
+    <div class="modal-overlay" id="productModal">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3 id="productModalTitle">Add New Product</h3>
+                <button class="modal-close" onclick="closeModal('productModal')"><i
+                        class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form id="productForm" onsubmit="handleSaveProduct(event)">
+                <div class="modal-body">
+                    <input type="hidden" id="productFormId">
+                    <div class="form-group">
+                        <label>Product / Stock Item Name *</label>
+                        <input type="text" class="form-control" id="productFormName" placeholder="e.g. Wireless Mouse"
+                            required>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Base Unit</label>
+                            <input type="text" class="form-control" id="productFormUnit" value="Nos">
+                        </div>
+                        <div class="form-group">
+                            <label>Standard Rate (₹)</label>
+                            <input type="number" step="0.01" class="form-control" id="productFormRate" value="0.00">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Opening Stock Quantity</label>
+                        <input type="number" step="0.001" class="form-control" id="productFormBalance" value="0.000">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-secondary" onclick="closeModal('productModal')">Cancel</button>
+                    <button type="submit" class="btn-primary"><i class="fa-solid fa-floppy-disk"></i> Save
+                        Product</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- PRODUCT DETAIL MODAL -->
+    <div class="modal-overlay" id="productDetailModal">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3>Product Details</h3>
+                <button class="modal-close" onclick="closeModal('productDetailModal')"><i
+                        class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body" id="productDetailBody">
+                <div class="empty-state">
+                    <div class="spinner"></div> Loading product info...
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary" onclick="closeModal('productDetailModal')">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SALES ORDER MODAL (Create & Edit) -->
+    <div class="modal-overlay" id="salesOrderModal">
+        <div class="modal-box modal-box-lg">
+            <div class="modal-header">
+                <h3 id="orderModalTitle">Create Sales Order</h3>
+                <button class="modal-close" onclick="closeModal('salesOrderModal')"><i
+                        class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form id="salesOrderForm" onsubmit="handleSaveSalesOrder(event)">
+                <div class="modal-body">
+                    <input type="hidden" id="orderFormId">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Voucher Number *</label>
+                            <input type="text" class="form-control" id="orderFormVoucherNum"
+                                placeholder="e.g. SO-2026-001" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Voucher Date</label>
+                            <input type="date" class="form-control" id="orderFormDate">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Customer *</label>
+                        <select class="form-control" id="orderFormCustomerSelect" required
+                            onchange="handleOrderCustomerSelectChange(this)">
+                            <option value="">Select Customer...</option>
+                        </select>
+                    </div>
+
+                    <!-- Line Items Section -->
+                    <div style="margin-top: 20px; border-top: 1px solid var(--border-color); padding-top: 16px;">
+                        <div
+                            style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                            <h4 style="font-size: 14px; color: var(--text-main);">Order Items</h4>
+                            <button type="button" class="btn-secondary" style="padding: 4px 10px; font-size: 12px;"
+                                onclick="addOrderFormLineItem()">
+                                <i class="fa-solid fa-plus"></i> Add Item Row
+                            </button>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="custom-table" style="font-size: 13px;">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 45%;">Product</th>
+                                        <th>Qty</th>
+                                        <th>Rate (₹)</th>
+                                        <th>Amount (₹)</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="orderFormItemsTableBody">
+                                    <!-- Dynamic Rows -->
+                                </tbody>
+                            </table>
+                        </div>
+                        <div style="text-align: right; margin-top: 12px; font-size: 15px; font-weight: 700;">
+                            Total Amount: <span id="orderFormTotalDisplay"
+                                style="color: var(--accent-emerald);">₹0.00</span>
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="margin-top: 16px;">
+                        <label>Narration / Notes</label>
+                        <textarea class="form-control" id="orderFormNarration" rows="2"
+                            placeholder="Optional narration details..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-secondary" onclick="closeModal('salesOrderModal')">Cancel</button>
+                    <button type="submit" class="btn-primary"><i class="fa-solid fa-floppy-disk"></i> Save Sales
+                        Order</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ORDER DETAIL MODAL -->
+    <div class="modal-overlay" id="orderDetailsModal">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3>Sales Order Details (<span id="modalOrderVoucher"></span>)</h3>
+                <button class="modal-close" onclick="closeModal('orderDetailsModal')"><i
+                        class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div
+                style="padding: 12px 24px; background: rgba(255,255,255,0.02); border-bottom: 1px solid var(--border-color); font-size: 13px; display: flex; justify-content: space-between;">
+                <div>Customer: <strong id="modalOrderCustomer" style="color: #ffffff;"></strong></div>
+                <div>Total: <strong id="modalOrderTotal" style="color: var(--accent-emerald);"></strong></div>
+            </div>
+            <div class="modal-body" id="modalOrderItemsBody">
+                <div class="empty-state">
+                    <div class="spinner"></div> Fetching items...
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary" onclick="closeModal('orderDetailsModal')">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- DELETE CONFIRMATION MODAL -->
+    <div class="modal-overlay" id="deleteConfirmModal">
+        <div class="modal-box" style="max-width: 450px;">
+            <div class="modal-header">
+                <h3 style="color: var(--accent-rose);"><i class="fa-solid fa-triangle-exclamation"></i> Confirm Delete
+                </h3>
+                <button class="modal-close" onclick="closeModal('deleteConfirmModal')"><i
+                        class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body">
+                <p id="deleteConfirmText" style="color: var(--text-main); font-size: 14px; line-height: 1.6;">Are you
+                    sure you want to delete this record?</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary" onclick="closeModal('deleteConfirmModal')">Cancel</button>
+                <button type="button" class="btn-danger" id="confirmDeleteBtn"><i class="fa-solid fa-trash"></i> Delete
+                    Record</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <!-- Dashboard JS -->
+    <script src="{% static 'js/dashboard.js' %}"></script>
+</body>
+
+</html>
